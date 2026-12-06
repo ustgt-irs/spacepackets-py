@@ -38,6 +38,38 @@ class TestTmFrame(TestCase):
         self.assertEqual(self.tm_primary_header.vc_frame_count, 0)
         self.assertEqual(self.tm_primary_header.frame_datafield_status, DFS)
 
+    def test_issue_153_tm_frame_length_boundaries(self):
+        primary_header = TmFramePrimaryHeader(
+            MasterChannelId(0, 0xFF),
+            0,
+            False,
+            0,
+            0,
+            TransferFrameDataFieldStatus(False, False, False, 0, 0),
+        )
+        with self.assertRaises(ValueError):
+            TmTransferFrame(
+                2049, primary_header, None, bytes([0xAB] * 2049), None, bytes([0x00, 0x00])
+            )
+
+        for length in (2047, 2048):
+            with self.subTest(length=length):
+                try:
+                    frame = TmTransferFrame(
+                        length,
+                        primary_header,
+                        None,
+                        bytes([0xAB] * length),
+                        None,
+                        bytes([0x00, 0x00]),
+                    )
+                except ValueError as exc:
+                    failure_message = (
+                        f"ISSUE_153_REGRESSION_TM_FRAME_2048_REJECTED: length={length}: {exc}"
+                    )
+                    self.fail(failure_message)
+                self.assertEqual(frame.length, length)
+
     def test_pack_unpack_transfer_data_field_status(self):
         packed = TransferFrameDataFieldStatus.pack(DFS)
         unpacked = TransferFrameDataFieldStatus.unpack(packed)
