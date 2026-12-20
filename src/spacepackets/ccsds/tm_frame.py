@@ -133,7 +133,7 @@ class TmTransferFrame:
         op_ctrl_field: bytes | None,
         frame_error_control: bytes | None,
     ) -> None:
-        if length < 2048:  # According to CCSDS TM SYNCHRONIZATION AND CHANNEL CODING Blue Book
+        if length <= 2048:  # According to CCSDS TM SYNCHRONIZATION AND CHANNEL CODING Blue Book
             self.length = length
         else:
             raise ValueError(f"Tm frame length {length} exceeds maximum of 2048.")
