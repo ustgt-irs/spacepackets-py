@@ -1,10 +1,17 @@
 from unittest import TestCase
 
-from spacepackets.cfdp import NULL_CHECKSUM_U32, CrcFlag, LargeFileFlag
+from spacepackets.cfdp import (
+    NULL_CHECKSUM_U32,
+    ConditionCode,
+    CrcFlag,
+    Direction,
+    LargeFileFlag,
+    TransmissionMode,
+)
 from spacepackets.cfdp.conf import PduConfig
-from spacepackets.cfdp.defs import Direction
-from spacepackets.cfdp.pdu import EofPdu, PduFactory
+from spacepackets.cfdp.pdu import AckPdu, DirectiveType, EofPdu, PduFactory, TransactionStatus
 from spacepackets.cfdp.tlv import EntityIdTlv
+from spacepackets.util import ByteFieldU16, ByteFieldU32
 
 
 class TestEofPdu(TestCase):
@@ -75,3 +82,43 @@ class TestEofPdu(TestCase):
         eof_pdu = pdu_holder.to_eof_pdu()
         self.assertIsNotNone(eof_pdu)
         self.assertEqual(eof_pdu, self.eof_pdu)
+
+    def test_non_zero_condition_code_roundtrip(self):
+        pdu_conf = PduConfig(
+            source_entity_id=ByteFieldU16(11),
+            dest_entity_id=ByteFieldU16(21),
+            transaction_seq_num=ByteFieldU32(1),
+            trans_mode=TransmissionMode.ACKNOWLEDGED,
+            direction=Direction.TOWARDS_RECEIVER,
+            crc_flag=CrcFlag.NO_CRC,
+            file_flag=LargeFileFlag.NORMAL,
+        )
+        eof_pdu = EofPdu(
+            pdu_conf=pdu_conf,
+            file_checksum=bytes(4),
+            file_size=96,
+            condition_code=ConditionCode.CANCEL_REQUEST_RECEIVED,
+            fault_location=EntityIdTlv(ByteFieldU16(11).as_bytes),
+        )
+        raw = eof_pdu.pack()
+        self.assertEqual(raw[eof_pdu.pdu_file_directive.header_len], 0xF0)
+
+        unpacked = EofPdu.unpack(raw)
+        self.assertIs(unpacked.condition_code, ConditionCode.CANCEL_REQUEST_RECEIVED)
+        self.assertEqual(unpacked, eof_pdu)
+        self.assertEqual(unpacked.pack(), raw)
+
+        # Verify an EOF (cancel) frame from another implementation (Yamcs 5.14.2)
+        yamcs_eof = bytes.fromhex("20000e13000b00000459001504f07e96aeb8000000600602000b")
+        decoded = PduFactory.from_raw_to_holder(yamcs_eof).to_eof_pdu()
+        self.assertIs(decoded.condition_code, ConditionCode.CANCEL_REQUEST_RECEIVED)
+
+        # Verify an ACK (EOF) using the decoded condition code packs cleanly
+        ack = AckPdu(
+            pdu_conf=pdu_conf,
+            directive_code_of_acked_pdu=DirectiveType.EOF_PDU,
+            condition_code_of_acked_pdu=decoded.condition_code,
+            transaction_status=TransactionStatus.ACTIVE,
+        )
+        ack_raw = ack.pack()
+        self.assertEqual(ack_raw[ack.pdu_file_directive.header_len + 1], 0xF1)
