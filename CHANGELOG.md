@@ -24,6 +24,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 
 ## Fixed
 
+- Assigning a new `Countdown.timeout` now restarts the countdown, measured from the
+  assignment, instead of only updating the configured timeout while keeping the original
+  start time. See GitHub issue #140.
 - PUS TM unpacking (PUS C and PUS A) now raises `BytesTooShortError` for packets which are too
   short for the expected secondary header. Previously, the timestamp could be read from the CRC
   bytes. See GitHub issue #147.

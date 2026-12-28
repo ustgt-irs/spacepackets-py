@@ -40,8 +40,14 @@ class Countdown:
 
     @timeout.setter
     def timeout(self, timeout: timedelta) -> None:
-        """Set a new timeout for the countdown instance."""
+        """Set a new timeout for the countdown instance and restart it.
+
+        Assigning a new timeout re-arms the countdown: the new timeout
+        is measured from the moment of assignment, even if the previous
+        countdown had already timed out.
+        """
         self._timeout_ms = round(timeout / timedelta(milliseconds=1))
+        self.start()
 
     def timed_out(self) -> bool:
         return round(time_ms() - self._start_time_ms) >= self._timeout_ms
